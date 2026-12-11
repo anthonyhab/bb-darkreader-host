@@ -2,6 +2,7 @@
 import json
 import os
 import select
+import signal
 import struct
 import subprocess
 import tempfile
@@ -162,6 +163,33 @@ def test_self_healing_watch(root: Path, base_environment: dict) -> None:
         colors_path.parent.mkdir()
         write_colors(colors_path, "#556677")
         receive_theme(process, "#556677")
+    finally:
+        stop_process(process)
+
+
+def test_batched_replacements(colors_path: Path, environment: dict) -> None:
+    write_colors(colors_path)
+    process = start_process(environment)
+    try:
+        send(process, "init")
+        assert_theme(receive(process), "#101010")
+        for end_deleted in (False, True):
+            # Stall only this child so the entire burst queues before it reads.
+            process.send_signal(signal.SIGSTOP)
+            try:
+                os.waitpid(process.pid, os.WUNTRACED)
+                for i in range(100):
+                    colors_path.unlink()
+                    write_colors(colors_path, f"#{i:06x}")
+                if end_deleted:
+                    colors_path.unlink()
+            finally:
+                process.send_signal(signal.SIGCONT)
+            if end_deleted:
+                assert_reset(receive(process))
+            else:
+                assert_theme(receive(process), "#000063")
+            assert_no_message(process)
     finally:
         stop_process(process)
 
@@ -344,6 +372,7 @@ def main() -> None:
         finally:
             stop_process(process)
 
+        test_batched_replacements(colors_path, environment)
         test_oversized_frame_exits(environment)
         test_truncated_frames_exit_cleanly(environment)
         test_stdin_eof_exits_cleanly(environment)

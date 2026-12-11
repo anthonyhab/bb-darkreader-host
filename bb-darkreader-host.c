@@ -270,8 +270,7 @@ static int setup_inotify(const char *colors_path, char *filename, size_t filenam
 
 static int handle_inotify(int fd, const char *filename, const char *colors_path) {
     char buffer[INOTIFY_BUFFER_SIZE];
-    int should_send = 0;
-    int should_reset = 0;
+    enum { NO_CHANGE, SET_THEME, RESET_THEME } pending = NO_CHANGE;
     int watch_lost = 0;
 
     for (;;) {
@@ -291,10 +290,12 @@ static int handle_inotify(int fd, const char *filename, const char *colors_path)
                 watch_lost = 1;
             }
             if (event->len && strcmp(event->name, filename) == 0) {
+                /* A delete and a replacement can share one batch. Only the
+                 * last completed change determines the resulting theme. */
                 if (event->mask & IN_DELETE) {
-                    should_reset = 1;
+                    pending = RESET_THEME;
                 } else if (event->mask & (IN_CLOSE_WRITE | IN_MOVED_TO)) {
-                    should_send = 1;
+                    pending = SET_THEME;
                 }
                 /* IN_CREATE alone is ignored: the file may still be mid-write,
                  * and reading it now would emit a spurious error frame. The
@@ -305,9 +306,9 @@ static int handle_inotify(int fd, const char *filename, const char *colors_path)
         }
     }
 
-    if (should_reset) {
+    if (pending == RESET_THEME) {
         send_reset();
-    } else if (should_send) {
+    } else if (pending == SET_THEME) {
         send_theme(colors_path, 0);
     }
     return watch_lost ? -1 : 0;
