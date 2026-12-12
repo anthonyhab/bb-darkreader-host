@@ -259,7 +259,7 @@ static int setup_inotify(const char *colors_path, char *filename, size_t filenam
     if (inotify_add_watch(
             fd,
             directory,
-            IN_CLOSE_WRITE | IN_MOVED_TO | IN_CREATE | IN_DELETE |
+            IN_CLOSE_WRITE | IN_MOVED_TO | IN_MOVED_FROM | IN_CREATE | IN_DELETE |
                 IN_DELETE_SELF | IN_MOVE_SELF
         ) < 0) {
         close(fd);
@@ -292,7 +292,7 @@ static int handle_inotify(int fd, const char *filename, const char *colors_path)
             if (event->len && strcmp(event->name, filename) == 0) {
                 /* A delete and a replacement can share one batch. Only the
                  * last completed change determines the resulting theme. */
-                if (event->mask & IN_DELETE) {
+                if (event->mask & (IN_DELETE | IN_MOVED_FROM)) {
                     pending = RESET_THEME;
                 } else if (event->mask & (IN_CLOSE_WRITE | IN_MOVED_TO)) {
                     pending = SET_THEME;

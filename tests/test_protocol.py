@@ -362,6 +362,10 @@ def main() -> None:
             send(process, {"type": "unknown"})
             assert_error(receive(process), "Unsupported native request")
 
+            colors_path.rename(root / "saved.json")
+            assert_reset(receive(process))
+            write_colors(colors_path, "#202020")
+            assert_theme(receive(process), "#202020")
             colors_path.unlink()
             assert_reset(receive(process))
 
